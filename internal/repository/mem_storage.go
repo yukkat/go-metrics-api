@@ -14,6 +14,7 @@ import (
 type Storage interface {
 	SetGauge(name string, value float64)
 	AddCounter(name string, value int64)
+	UpdateMetrics(metrics []model.Metrics)
 
 	GetAll() []Metric
 	GetGauge(name string) (float64, bool)
@@ -71,6 +72,32 @@ func (s *MemStorage) AddCounter(name string, value int64) {
 		s.counters = make(map[string]int64)
 	}
 	s.counters[name] += value
+	s.mu.Unlock()
+
+	s.saveAfterUpdate()
+}
+
+func (s *MemStorage) UpdateMetrics(metrics []model.Metrics) {
+	s.mu.Lock()
+	if s.gauges == nil {
+		s.gauges = make(map[string]float64)
+	}
+	if s.counters == nil {
+		s.counters = make(map[string]int64)
+	}
+
+	for _, metric := range metrics {
+		switch metric.MType {
+		case model.Gauge:
+			if metric.Value != nil {
+				s.gauges[metric.ID] = *metric.Value
+			}
+		case model.Counter:
+			if metric.Delta != nil {
+				s.counters[metric.ID] += *metric.Delta
+			}
+		}
+	}
 	s.mu.Unlock()
 
 	s.saveAfterUpdate()
@@ -214,7 +241,7 @@ func (s *MemStorage) saveAfterUpdate() {
 
 	if syncSave && path != "" {
 		if err := s.SaveToFile(path); err != nil {
-		    logger.Log.Error("failed saving to file", zap.Error(err))
+			logger.Log.Error("failed saving to file", zap.Error(err))
 		}
 	}
 }

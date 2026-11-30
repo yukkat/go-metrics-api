@@ -1,6 +1,10 @@
 package repository
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/yukkat/go-metrics-api/internal/model"
+)
 
 func TestSetGauge(t *testing.T) {
 	storage := NewMemStorage()
@@ -128,6 +132,51 @@ func TestSaveAndLoadFromFile(t *testing.T) {
 	}
 	if counter != 10 {
 		t.Errorf("expected counter 10, got %v", counter)
+	}
+}
+
+func TestUpdateMetrics(t *testing.T) {
+	storage := NewMemStorage()
+	storage.AddCounter("requests", 5)
+
+	value := 25.5
+	delta := int64(10)
+	storage.UpdateMetrics([]model.Metrics{
+		{ID: "temperature", MType: model.Gauge, Value: &value},
+		{ID: "requests", MType: model.Counter, Delta: &delta},
+	})
+
+	if got, ok := storage.GetGauge("temperature"); !ok || got != value {
+		t.Errorf("expected gauge %v, got %v (found %t)", value, got, ok)
+	}
+	if got, ok := storage.GetCounter("requests"); !ok || got != 15 {
+		t.Errorf("expected counter 15, got %d (found %t)", got, ok)
+	}
+}
+
+func TestUpdateMetricsSavesToFile(t *testing.T) {
+	path := t.TempDir() + "/metrics.json"
+
+	storage := NewMemStorage()
+	storage.ConfigureFileStorage(path, true)
+
+	value := 25.5
+	delta := int64(10)
+	storage.UpdateMetrics([]model.Metrics{
+		{ID: "temperature", MType: model.Gauge, Value: &value},
+		{ID: "requests", MType: model.Counter, Delta: &delta},
+	})
+
+	restored := NewMemStorage()
+	if err := restored.LoadFromFile(path); err != nil {
+		t.Fatalf("cannot load metrics: %v", err)
+	}
+
+	if got, ok := restored.GetGauge("temperature"); !ok || got != value {
+		t.Errorf("expected gauge %v, got %v (found %t)", value, got, ok)
+	}
+	if got, ok := restored.GetCounter("requests"); !ok || got != delta {
+		t.Errorf("expected counter %d, got %d (found %t)", delta, got, ok)
 	}
 }
 

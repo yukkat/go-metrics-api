@@ -80,6 +80,68 @@ func TestServerAcceptsGzip(t *testing.T) {
 	}
 }
 
+func TestServerUpdates(t *testing.T) {
+	body := `[{"id":"temperature","type":"gauge","value":25.5},{"id":"requests","type":"counter","delta":10}]`
+
+	for _, path := range []string{"/updates/", "/updates"} {
+		t.Run(path, func(t *testing.T) {
+			server := newServer()
+
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			res := httptest.NewRecorder()
+
+			server.ServeHTTP(res, req)
+
+			if res.Code != http.StatusOK {
+				t.Fatalf("expected status %d, got %d", http.StatusOK, res.Code)
+			}
+
+			getReq := httptest.NewRequest(http.MethodGet, "/value/counter/requests", nil)
+			getRes := httptest.NewRecorder()
+
+			server.ServeHTTP(getRes, getReq)
+
+			if strings.TrimSpace(getRes.Body.String()) != "10" {
+				t.Errorf("expected value 10, got %q", getRes.Body.String())
+			}
+		})
+	}
+}
+
+func TestServerUpdatesAcceptsGzip(t *testing.T) {
+	server := newServer()
+
+	var compressed bytes.Buffer
+	zw := gzip.NewWriter(&compressed)
+	if _, err := zw.Write([]byte(`[{"id":"temperature","type":"gauge","value":25.5}]`)); err != nil {
+		t.Fatalf("cannot compress body: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("cannot close gzip writer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/updates/", &compressed)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
+	res := httptest.NewRecorder()
+
+	server.ServeHTTP(res, req)
+
+	if res.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, res.Code)
+	}
+
+	getReq := httptest.NewRequest(http.MethodGet, "/value/gauge/temperature", nil)
+	getRes := httptest.NewRecorder()
+
+	server.ServeHTTP(getRes, getReq)
+
+	if strings.TrimSpace(getRes.Body.String()) != "25.5" {
+		t.Errorf("expected value 25.5, got %q", getRes.Body.String())
+	}
+}
+
 func TestServerPing(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {

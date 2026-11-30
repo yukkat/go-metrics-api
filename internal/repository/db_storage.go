@@ -7,6 +7,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/yukkat/go-metrics-api/internal/logger"
+	"github.com/yukkat/go-metrics-api/internal/model"
 )
 
 type DBStorage struct {
@@ -36,6 +37,48 @@ func (s *DBStorage) AddCounter(name string, value int64) {
 	)
 	if err != nil {
 		logger.Log.Error("failed to add counter", zap.String("name", name), zap.Error(err))
+	}
+}
+
+func (s *DBStorage) UpdateMetrics(metrics []model.Metrics) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		logger.Log.Error("failed to begin transaction", zap.Error(err))
+		return
+	}
+	defer tx.Rollback()
+
+	for _, metric := range metrics {
+		switch metric.MType {
+		case model.Gauge:
+			if metric.Value == nil {
+				continue
+			}
+			_, err = tx.Exec(
+				`INSERT INTO gauges (name, value) VALUES ($1, $2)
+				 ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`,
+				metric.ID, *metric.Value,
+			)
+		case model.Counter:
+			if metric.Delta == nil {
+				continue
+			}
+			_, err = tx.Exec(
+				`INSERT INTO counters (name, value) VALUES ($1, $2)
+				 ON CONFLICT (name) DO UPDATE SET value = counters.value + EXCLUDED.value`,
+				metric.ID, *metric.Delta,
+			)
+		default:
+			continue
+		}
+		if err != nil {
+			logger.Log.Error("failed to update metric", zap.String("name", metric.ID), zap.Error(err))
+			return
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		logger.Log.Error("failed to commit transaction", zap.Error(err))
 	}
 }
 

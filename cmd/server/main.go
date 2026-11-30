@@ -24,6 +24,7 @@ func newServer() http.Handler {
 func newServerWithStorage(storage repository.Storage, db *sql.DB) http.Handler {
 	updateHandler := handler.NewUpdateHandler(storage)
 	updateHandlerJSON := handler.NewUpdateHandlerJSON(storage)
+	updateHandlerBatch := handler.NewUpdateHandlerBatch(storage)
 	valueHandler := handler.NewValueHandler(storage)
 	valueHandlerJSON := handler.NewValueHandlerJSON(storage)
 	allMetricsHandler := handler.NewAllMetricsHandler(storage)
@@ -39,6 +40,8 @@ func newServerWithStorage(storage repository.Storage, db *sql.DB) http.Handler {
 	r.Post("/update/{type}/{name}/{value}", updateHandler.ServeHTTP)
 	r.Post("/update/", updateHandlerJSON.ServeHTTP)
 	r.Post("/update", updateHandlerJSON.ServeHTTP)
+	r.Post("/updates/", updateHandlerBatch.ServeHTTP)
+	r.Post("/updates", updateHandlerBatch.ServeHTTP)
 	r.Get("/value/{type}/{name}", valueHandler.ServeHTTP)
 	r.Post("/value/", valueHandlerJSON.ServeHTTP)
 	r.Post("/value", valueHandlerJSON.ServeHTTP)
