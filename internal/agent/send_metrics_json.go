@@ -21,12 +21,12 @@ func SendMetricJSON(
 
 	for _, m := range gauges {
 		if err := makeRequestJSON(client, serverURL, model.Gauge, m.Name, m.Value); err != nil {
-			return err
+			return fmt.Errorf("send gauge %s: %w", m.Name, err)
 		}
 	}
 	for _, n := range counters {
 		if err := makeRequestJSON(client, serverURL, model.Counter, n.Name, n.Value); err != nil {
-			return err
+			return fmt.Errorf("send counter %s: %w", n.Name, err)
 		}
 	}
 
@@ -51,7 +51,7 @@ func makeRequestJSON(
 	case model.Gauge:
 		val, err := strconv.ParseFloat(value, 64)
 		if err != nil {
-			return err
+			return fmt.Errorf("parse gauge %s: %w", name, err)
 		}
 		req = model.Metrics{
 			ID:    name,
@@ -62,7 +62,7 @@ func makeRequestJSON(
 	case model.Counter:
 		val, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
-			return err
+			return fmt.Errorf("parse counter %s: %w", name, err)
 		}
 		req = model.Metrics{
 			ID:    name,

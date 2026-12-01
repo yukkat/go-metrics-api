@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strconv"
 	"sync"
@@ -189,22 +190,26 @@ func (s *MemStorage) SaveToFile(path string) error {
 
 	data, err := json.MarshalIndent(metrics, "", "  ")
 	if err != nil {
-		return err
+		return fmt.Errorf("encode metrics: %w", err)
 	}
 
-	return os.WriteFile(path, data, 0644)
+	if err := os.WriteFile(path, data, 0644); err != nil {
+		return fmt.Errorf("write metrics file: %w", err)
+	}
+
+	return nil
 }
 
 // LoadFromFile загружает значения метрик из файла.
 func (s *MemStorage) LoadFromFile(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("read metrics file: %w", err)
 	}
 
 	var metrics []model.Metrics
 	if err := json.Unmarshal(data, &metrics); err != nil {
-		return err
+		return fmt.Errorf("decode metrics: %w", err)
 	}
 
 	s.mu.Lock()

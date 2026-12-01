@@ -2,9 +2,11 @@ package agent
 
 import (
 	"fmt"
+	"net/http"
+
+	"github.com/yukkat/go-metrics-api/internal/helpers"
 	"github.com/yukkat/go-metrics-api/internal/model"
 	"github.com/yukkat/go-metrics-api/internal/repository"
-	"net/http"
 )
 
 func SendMetric(
@@ -17,12 +19,12 @@ func SendMetric(
 
 	for _, m := range gauges {
 		if err := makeRequest(client, serverURL, model.Gauge, m.Name, m.Value); err != nil {
-			return err
+			return fmt.Errorf("send gauge %s: %w", m.Name, err)
 		}
 	}
 	for _, n := range counters {
 		if err := makeRequest(client, serverURL, model.Counter, n.Name, n.Value); err != nil {
-			return err
+			return fmt.Errorf("send counter %s: %w", n.Name, err)
 		}
 	}
 
@@ -47,19 +49,19 @@ func makeRequest(
 
 	req, err := http.NewRequest(http.MethodPost, url, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("create request: %w", err)
 	}
 
 	req.Header.Set("Content-Type", "text/plain")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("send request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("server returned status %s", resp.Status)
+		return &helpers.StatusError{StatusCode: resp.StatusCode, Body: resp.Status}
 	}
 
 	return nil
