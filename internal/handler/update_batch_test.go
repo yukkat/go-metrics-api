@@ -48,6 +48,41 @@ func TestUpdateHandlerBatch(t *testing.T) {
 	}
 }
 
+func TestUpdateHandlerBatchIdempotency(t *testing.T) {
+	storage := repository.NewMemStorage()
+	handler := NewUpdateHandlerBatch(storage)
+
+	body := `{"id":"batch-1","metrics":[{"id":"requests","type":"counter","delta":3}]}`
+
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/updates/", strings.NewReader(body))
+		res := httptest.NewRecorder()
+
+		handler.ServeHTTP(res, req)
+
+		if res.Code != http.StatusOK {
+			t.Fatalf("expected status %d, got %d", http.StatusOK, res.Code)
+		}
+	}
+
+	if counter, _ := storage.GetCounter("requests"); counter != 3 {
+		t.Errorf("expected counter 3, got %d", counter)
+	}
+
+	body = `{"id":"batch-2","metrics":[{"id":"requests","type":"counter","delta":3}]}`
+	req := httptest.NewRequest(http.MethodPost, "/updates/", strings.NewReader(body))
+	res := httptest.NewRecorder()
+
+	handler.ServeHTTP(res, req)
+
+	if res.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, res.Code)
+	}
+	if counter, _ := storage.GetCounter("requests"); counter != 6 {
+		t.Errorf("expected counter 6, got %d", counter)
+	}
+}
+
 func TestUpdateHandlerBatchEmpty(t *testing.T) {
 	storage := repository.NewMemStorage()
 	storage.AddCounter("requests", 5)

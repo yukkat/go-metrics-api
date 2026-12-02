@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +55,12 @@ func SendMetricsJSON(
 		})
 	}
 
-	body, err := json.Marshal(metrics)
+	batch := model.MetricsBatch{
+		ID:      newBatchID(),
+		Metrics: metrics,
+	}
+
+	body, err := json.Marshal(batch)
 	if err != nil {
 		return fmt.Errorf("failed to encode JSON: %w", err)
 	}
@@ -62,6 +69,16 @@ func SendMetricsJSON(
 	return sendWithRetry(func() error {
 		return helpers.SendJSONHelper(client, body, url)
 	})
+}
+
+// newBatchID возвращает идентификатор батча, общий для всех попыток отправки.
+func newBatchID() string {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 10)
+	}
+
+	return hex.EncodeToString(buf)
 }
 
 func sendWithRetry(send func() error) error {

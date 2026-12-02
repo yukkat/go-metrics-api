@@ -8,18 +8,32 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yukkat/go-metrics-api/internal/middleware"
 	"github.com/yukkat/go-metrics-api/internal/model"
 	"github.com/yukkat/go-metrics-api/internal/repository"
 )
 
-const batchBody = `[{"id":"temperature","type":"gauge","value":10.5},{"id":"requests","type":"counter","delta":3}]`
+func checkBatchBody(t *testing.T, data []byte) {
+	t.Helper()
+
+	var batch model.MetricsBatch
+	if err := json.Unmarshal(data, &batch); err != nil {
+		t.Errorf("cannot decode batch: %v", err)
+		return
+	}
+	if batch.ID == "" {
+		t.Error("expected non-empty batch id")
+	}
+	if len(batch.Metrics) != 2 {
+		t.Errorf("expected 2 metrics, got %d", len(batch.Metrics))
+	}
+}
 
 func TestSendMetricsJSON(t *testing.T) {
 	var mu sync.Mutex
 	count := 0
-	body := ""
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -40,15 +54,7 @@ func TestSendMetricsJSON(t *testing.T) {
 		if err != nil {
 			t.Errorf("cannot read request body: %v", err)
 		}
-		body = string(data)
-
-		var metrics []model.Metrics
-		if err := json.Unmarshal(data, &metrics); err != nil {
-			t.Errorf("cannot decode metrics: %v", err)
-		}
-		if len(metrics) != 2 {
-			t.Errorf("expected 2 metrics, got %d", len(metrics))
-		}
+		checkBatchBody(t, data)
 
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -67,9 +73,6 @@ func TestSendMetricsJSON(t *testing.T) {
 
 	if count != 1 {
 		t.Fatalf("expected 1 request, got %d", count)
-	}
-	if body != batchBody {
-		t.Errorf("expected body %s, got %s", batchBody, body)
 	}
 }
 
@@ -114,9 +117,55 @@ func TestSendMetricsJSONServerError(t *testing.T) {
 	}
 }
 
+func TestSendMetricsJSONRetryKeepsBatchID(t *testing.T) {
+	var mu sync.Mutex
+	bodies := make([]string, 0)
+	attempt := 0
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("cannot read request body: %v", err)
+		}
+		bodies = append(bodies, string(data))
+
+		attempt++
+		if attempt == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	oldDelays := retryDelays
+	retryDelays = []time.Duration{0}
+	defer func() { retryDelays = oldDelays }()
+
+	storage := repository.NewMemStorage()
+	storage.AddCounter("requests", 3)
+
+	if err := SendMetricsJSON(server.Client(), server.URL, storage); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	if len(bodies) != 2 {
+		t.Fatalf("expected 2 attempts, got %d", len(bodies))
+	}
+	if bodies[0] != bodies[1] {
+		t.Errorf("expected same body on retry, got %s and %s", bodies[0], bodies[1])
+	}
+}
+
 func TestSendMetricsJSONGzip(t *testing.T) {
 	var mu sync.Mutex
-	body := ""
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -137,7 +186,7 @@ func TestSendMetricsJSONGzip(t *testing.T) {
 		if err != nil {
 			t.Errorf("cannot read request body: %v", err)
 		}
-		body = string(data)
+		checkBatchBody(t, data)
 
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -151,12 +200,5 @@ func TestSendMetricsJSONGzip(t *testing.T) {
 
 	if err := SendMetricsJSON(client, server.URL, storage); err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-
-	mu.Lock()
-	defer mu.Unlock()
-
-	if body != batchBody {
-		t.Errorf("expected body %s, got %s", batchBody, body)
 	}
 }
