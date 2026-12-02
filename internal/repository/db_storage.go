@@ -87,13 +87,15 @@ func (s *DBStorage) AddCounter(name string, value int64) {
 	}
 }
 
-func (s *DBStorage) UpdateMetrics(metrics []model.Metrics) {
+func (s *DBStorage) UpdateMetrics(metrics []model.Metrics) error {
 	err := withRetry(func() error {
 		return s.updateMetricsOnce(metrics)
 	})
 	if err != nil {
 		logger.Log.Error("failed to update metrics", zap.Error(err))
+		return err
 	}
+	return nil
 }
 
 func (s *DBStorage) updateMetricsOnce(metrics []model.Metrics) error {

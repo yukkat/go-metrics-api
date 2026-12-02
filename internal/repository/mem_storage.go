@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 
@@ -15,7 +16,7 @@ import (
 type Storage interface {
 	SetGauge(name string, value float64)
 	AddCounter(name string, value int64)
-	UpdateMetrics(metrics []model.Metrics)
+	UpdateMetrics(metrics []model.Metrics) error
 
 	GetAll() []Metric
 	GetGauge(name string) (float64, bool)
@@ -78,7 +79,7 @@ func (s *MemStorage) AddCounter(name string, value int64) {
 	s.saveAfterUpdate()
 }
 
-func (s *MemStorage) UpdateMetrics(metrics []model.Metrics) {
+func (s *MemStorage) UpdateMetrics(metrics []model.Metrics) error {
 	s.mu.Lock()
 	if s.gauges == nil {
 		s.gauges = make(map[string]float64)
@@ -101,7 +102,7 @@ func (s *MemStorage) UpdateMetrics(metrics []model.Metrics) {
 	}
 	s.mu.Unlock()
 
-	s.saveAfterUpdate()
+	return s.saveAfterUpdate()
 }
 
 func (s *MemStorage) GetAll() []Metric {
@@ -193,11 +194,39 @@ func (s *MemStorage) SaveToFile(path string) error {
 		return fmt.Errorf("encode metrics: %w", err)
 	}
 
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := writeFileAtomic(path, data); err != nil {
 		return fmt.Errorf("write metrics file: %w", err)
 	}
 
 	return nil
+}
+
+// writeFileAtomic записывает данные во временный файл и заменяет целевой
+// файл через rename, чтобы при сбое не оставить частично записанный файл.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".metrics-*.tmp")
+	if err != nil {
+		return err
+	}
+
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+
+	return os.Rename(tmpName, path)
 }
 
 // LoadFromFile загружает значения метрик из файла.
@@ -238,7 +267,7 @@ func (s *MemStorage) LoadFromFile(path string) error {
 	return nil
 }
 
-func (s *MemStorage) saveAfterUpdate() {
+func (s *MemStorage) saveAfterUpdate() error {
 	s.mu.RLock()
 	path := s.filePath
 	syncSave := s.syncSave
@@ -247,6 +276,9 @@ func (s *MemStorage) saveAfterUpdate() {
 	if syncSave && path != "" {
 		if err := s.SaveToFile(path); err != nil {
 			logger.Log.Error("failed saving to file", zap.Error(err))
+			return err
 		}
 	}
+
+	return nil
 }
