@@ -68,14 +68,15 @@ func openDB(dsn string) (*sql.DB, error) {
 
 func newStorage(ctx context.Context) (repository.Storage, *sql.DB) {
 	if flagDatabaseDSN != "" {
-		if err := migrations.Run(flagDatabaseDSN); err != nil {
-			logger.Log.Error("failed to apply migrations", zap.Error(err))
-			return newFallbackStorage(ctx), nil
-		}
-
 		db, err := openDB(flagDatabaseDSN)
 		if err != nil {
 			logger.Log.Error("failed to open database", zap.Error(err))
+			return newFallbackStorage(ctx), nil
+		}
+
+		if err := migrations.Run(db); err != nil {
+			logger.Log.Error("failed to apply migrations", zap.Error(err))
+			_ = db.Close()
 			return newFallbackStorage(ctx), nil
 		}
 
