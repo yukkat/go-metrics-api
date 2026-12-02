@@ -59,7 +59,7 @@ func isRetriableDBError(err error) bool {
 	return ok && pgerrcode.IsConnectionException(code)
 }
 
-func (s *DBStorage) SetGauge(name string, value float64) {
+func (s *DBStorage) SetGauge(name string, value float64) error {
 	err := withRetry(func() error {
 		_, err := s.db.Exec(
 			`INSERT INTO gauges (name, value) VALUES ($1, $2)
@@ -71,9 +71,11 @@ func (s *DBStorage) SetGauge(name string, value float64) {
 	if err != nil {
 		logger.Log.Error("failed to set gauge", zap.String("name", name), zap.Error(err))
 	}
+
+	return err
 }
 
-func (s *DBStorage) AddCounter(name string, value int64) {
+func (s *DBStorage) AddCounter(name string, value int64) error {
 	err := withRetry(func() error {
 		_, err := s.db.Exec(
 			`INSERT INTO counters (name, value) VALUES ($1, $2)
@@ -85,6 +87,8 @@ func (s *DBStorage) AddCounter(name string, value int64) {
 	if err != nil {
 		logger.Log.Error("failed to add counter", zap.String("name", name), zap.Error(err))
 	}
+
+	return err
 }
 
 func (s *DBStorage) UpdateMetrics(metrics []model.Metrics) error {

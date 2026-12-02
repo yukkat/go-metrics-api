@@ -14,8 +14,8 @@ import (
 )
 
 type Storage interface {
-	SetGauge(name string, value float64)
-	AddCounter(name string, value int64)
+	SetGauge(name string, value float64) error
+	AddCounter(name string, value int64) error
 	UpdateMetrics(metrics []model.Metrics) error
 
 	GetAll() []Metric
@@ -57,7 +57,7 @@ func (s *MemStorage) ConfigureFileStorage(path string, syncSave bool) {
 	s.syncSave = syncSave
 }
 
-func (s *MemStorage) SetGauge(name string, value float64) {
+func (s *MemStorage) SetGauge(name string, value float64) error {
 	s.mu.Lock()
 	if s.gauges == nil {
 		s.gauges = make(map[string]float64)
@@ -65,10 +65,10 @@ func (s *MemStorage) SetGauge(name string, value float64) {
 	s.gauges[name] = value
 	s.mu.Unlock()
 
-	s.saveAfterUpdate()
+	return s.saveAfterUpdate()
 }
 
-func (s *MemStorage) AddCounter(name string, value int64) {
+func (s *MemStorage) AddCounter(name string, value int64) error {
 	s.mu.Lock()
 	if s.counters == nil {
 		s.counters = make(map[string]int64)
@@ -76,7 +76,7 @@ func (s *MemStorage) AddCounter(name string, value int64) {
 	s.counters[name] += value
 	s.mu.Unlock()
 
-	s.saveAfterUpdate()
+	return s.saveAfterUpdate()
 }
 
 func (s *MemStorage) UpdateMetrics(metrics []model.Metrics) error {
