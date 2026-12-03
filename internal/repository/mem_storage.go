@@ -2,7 +2,9 @@ package repository
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 
@@ -12,8 +14,9 @@ import (
 )
 
 type Storage interface {
-	SetGauge(name string, value float64)
-	AddCounter(name string, value int64)
+	SetGauge(name string, value float64) error
+	AddCounter(name string, value int64) error
+	UpdateMetrics(metrics []model.Metrics) error
 
 	GetAll() []Metric
 	GetGauge(name string) (float64, bool)
@@ -54,7 +57,7 @@ func (s *MemStorage) ConfigureFileStorage(path string, syncSave bool) {
 	s.syncSave = syncSave
 }
 
-func (s *MemStorage) SetGauge(name string, value float64) {
+func (s *MemStorage) SetGauge(name string, value float64) error {
 	s.mu.Lock()
 	if s.gauges == nil {
 		s.gauges = make(map[string]float64)
@@ -62,10 +65,10 @@ func (s *MemStorage) SetGauge(name string, value float64) {
 	s.gauges[name] = value
 	s.mu.Unlock()
 
-	s.saveAfterUpdate()
+	return s.saveAfterUpdate()
 }
 
-func (s *MemStorage) AddCounter(name string, value int64) {
+func (s *MemStorage) AddCounter(name string, value int64) error {
 	s.mu.Lock()
 	if s.counters == nil {
 		s.counters = make(map[string]int64)
@@ -73,7 +76,33 @@ func (s *MemStorage) AddCounter(name string, value int64) {
 	s.counters[name] += value
 	s.mu.Unlock()
 
-	s.saveAfterUpdate()
+	return s.saveAfterUpdate()
+}
+
+func (s *MemStorage) UpdateMetrics(metrics []model.Metrics) error {
+	s.mu.Lock()
+	if s.gauges == nil {
+		s.gauges = make(map[string]float64)
+	}
+	if s.counters == nil {
+		s.counters = make(map[string]int64)
+	}
+
+	for _, metric := range metrics {
+		switch metric.MType {
+		case model.Gauge:
+			if metric.Value != nil {
+				s.gauges[metric.ID] = *metric.Value
+			}
+		case model.Counter:
+			if metric.Delta != nil {
+				s.counters[metric.ID] += *metric.Delta
+			}
+		}
+	}
+	s.mu.Unlock()
+
+	return s.saveAfterUpdate()
 }
 
 func (s *MemStorage) GetAll() []Metric {
@@ -162,22 +191,54 @@ func (s *MemStorage) SaveToFile(path string) error {
 
 	data, err := json.MarshalIndent(metrics, "", "  ")
 	if err != nil {
+		return fmt.Errorf("encode metrics: %w", err)
+	}
+
+	if err := writeFileAtomic(path, data); err != nil {
+		return fmt.Errorf("write metrics file: %w", err)
+	}
+
+	return nil
+}
+
+// writeFileAtomic записывает данные во временный файл и заменяет целевой
+// файл через rename, чтобы при сбое не оставить частично записанный файл.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".metrics-*.tmp")
+	if err != nil {
 		return err
 	}
 
-	return os.WriteFile(path, data, 0644)
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+
+	return os.Rename(tmpName, path)
 }
 
 // LoadFromFile загружает значения метрик из файла.
 func (s *MemStorage) LoadFromFile(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("read metrics file: %w", err)
 	}
 
 	var metrics []model.Metrics
 	if err := json.Unmarshal(data, &metrics); err != nil {
-		return err
+		return fmt.Errorf("decode metrics: %w", err)
 	}
 
 	s.mu.Lock()
@@ -206,7 +267,7 @@ func (s *MemStorage) LoadFromFile(path string) error {
 	return nil
 }
 
-func (s *MemStorage) saveAfterUpdate() {
+func (s *MemStorage) saveAfterUpdate() error {
 	s.mu.RLock()
 	path := s.filePath
 	syncSave := s.syncSave
@@ -214,7 +275,10 @@ func (s *MemStorage) saveAfterUpdate() {
 
 	if syncSave && path != "" {
 		if err := s.SaveToFile(path); err != nil {
-		    logger.Log.Error("failed saving to file", zap.Error(err))
+			logger.Log.Error("failed saving to file", zap.Error(err))
+			return err
 		}
 	}
+
+	return nil
 }

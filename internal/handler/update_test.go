@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -8,6 +9,18 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/yukkat/go-metrics-api/internal/repository"
 )
+
+type failingStorage struct {
+	*repository.MemStorage
+}
+
+func (f *failingStorage) SetGauge(string, float64) error {
+	return errors.New("storage is unavailable")
+}
+
+func (f *failingStorage) AddCounter(string, int64) error {
+	return errors.New("storage is unavailable")
+}
 
 func TestUpdateHandler(t *testing.T) {
 	storage := repository.NewMemStorage()
@@ -63,6 +76,31 @@ func TestUpdateHandler(t *testing.T) {
 
 			if res.Code != test.status {
 				t.Errorf("expected status %d, got %d", test.status, res.Code)
+			}
+		})
+	}
+}
+
+func TestUpdateHandlerStorageError(t *testing.T) {
+	handler := NewUpdateHandler(&failingStorage{MemStorage: repository.NewMemStorage()})
+
+	r := chi.NewRouter()
+	r.Post("/update/{type}/{name}/{value}", handler.ServeHTTP)
+
+	paths := []string{
+		"/update/gauge/temperature/25.5",
+		"/update/counter/requests/10",
+	}
+
+	for _, path := range paths {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, path, nil)
+			res := httptest.NewRecorder()
+
+			r.ServeHTTP(res, req)
+
+			if res.Code != http.StatusInternalServerError {
+				t.Errorf("expected status %d, got %d", http.StatusInternalServerError, res.Code)
 			}
 		})
 	}

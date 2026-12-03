@@ -7,35 +7,43 @@ import (
 	"net/http"
 )
 
-func SendJSONHelper(client *http.Client,body []byte, url string) error {
-        // Создаём HTTP-запрос
-        httpReq, err := http.NewRequest(
-            http.MethodPost,
-            url,
-            bytes.NewReader(body),
-        )
-        if err != nil {
-            return fmt.Errorf("failed to create request: %w", err)
-        }
+type StatusError struct {
+	StatusCode int
+	Body       string
+}
 
-        httpReq.Header.Set("Content-Type", "application/json")
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("server returned status %d: %s", e.StatusCode, e.Body)
+}
 
-        // Отправляем запрос
-        resp, err := client.Do(httpReq)
-        if err != nil {
-            return fmt.Errorf("failed to send request: %w", err)
-        }
-        defer resp.Body.Close()
+func SendJSONHelper(client *http.Client, body []byte, url string) error {
+	// Создаём HTTP-запрос
+	httpReq, err := http.NewRequest(
+		http.MethodPost,
+		url,
+		bytes.NewReader(body),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
 
-        // Проверяем HTTP-статус
-        if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-            responseBody, _ := io.ReadAll(resp.Body)
-            return fmt.Errorf(
-                "server returned status %d: %s",
-                resp.StatusCode,
-                string(responseBody),
-            )
-        }
+	httpReq.Header.Set("Content-Type", "application/json")
 
-        return nil
+	// Отправляем запрос
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("failed to send request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Проверяем HTTP-статус
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		responseBody, _ := io.ReadAll(resp.Body)
+		return &StatusError{
+			StatusCode: resp.StatusCode,
+			Body:       string(responseBody),
+		}
+	}
+
+	return nil
 }

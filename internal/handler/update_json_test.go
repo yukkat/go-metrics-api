@@ -184,3 +184,25 @@ func TestUpdateHandlerJSONWithoutValue(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateHandlerJSONStorageError(t *testing.T) {
+	handler := NewUpdateHandlerJSON(&failingStorage{MemStorage: repository.NewMemStorage()})
+
+	bodies := []string{
+		`{"id":"temperature","type":"gauge","value":25.5}`,
+		`{"id":"requests","type":"counter","delta":10}`,
+	}
+
+	for _, body := range bodies {
+		t.Run(body, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/update", strings.NewReader(body))
+			res := httptest.NewRecorder()
+
+			handler.ServeHTTP(res, req)
+
+			if res.Code != http.StatusInternalServerError {
+				t.Errorf("expected status %d, got %d", http.StatusInternalServerError, res.Code)
+			}
+		})
+	}
+}

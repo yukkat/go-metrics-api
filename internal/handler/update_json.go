@@ -11,7 +11,6 @@ import (
 	"github.com/yukkat/go-metrics-api/internal/repository"
 )
 
-
 type UpdateHandlerJSON struct {
 	storage repository.Storage
 }
@@ -21,38 +20,44 @@ func NewUpdateHandlerJSON(storage repository.Storage) *UpdateHandlerJSON {
 }
 
 func (h *UpdateHandlerJSON) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-    var req model.Metrics
-    dec := json.NewDecoder(r.Body)
-    if err := dec.Decode(&req); err != nil {
-        logger.Log.Debug("cannot decode request JSON body", zap.Error(err))
-        http.Error(w, "invalid request body", http.StatusBadRequest)
-        return
-    }
+	var req model.Metrics
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&req); err != nil {
+		logger.Log.Debug("cannot decode request JSON body", zap.Error(err))
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
 
 	switch req.MType {
-        case model.Gauge:
-            if req.Value == nil {
-                http.Error(w, "invalid gauge value", http.StatusBadRequest)
-                return
-            }
+	case model.Gauge:
+		if req.Value == nil {
+			http.Error(w, "invalid gauge value", http.StatusBadRequest)
+			return
+		}
 
-            h.storage.SetGauge(req.ID, *req.Value)
+		if err := h.storage.SetGauge(req.ID, *req.Value); err != nil {
+			http.Error(w, "failed to update metric", http.StatusInternalServerError)
+			return
+		}
 
-        case model.Counter:
-            if req.Delta == nil {
-                http.Error(w, "invalid counter value", http.StatusBadRequest)
-                return
-            }
-            logger.Log.Debug("updating counter",
-                zap.String("id", req.ID),
-                zap.Int64("delta", *req.Delta),
-            )
+	case model.Counter:
+		if req.Delta == nil {
+			http.Error(w, "invalid counter value", http.StatusBadRequest)
+			return
+		}
+		logger.Log.Debug("updating counter",
+			zap.String("id", req.ID),
+			zap.Int64("delta", *req.Delta),
+		)
 
-            h.storage.AddCounter(req.ID, *req.Delta)
+		if err := h.storage.AddCounter(req.ID, *req.Delta); err != nil {
+			http.Error(w, "failed to update metric", http.StatusInternalServerError)
+			return
+		}
 
-        default:
-            http.Error(w, "invalid metric type", http.StatusBadRequest)
-            return
+	default:
+		http.Error(w, "invalid metric type", http.StatusBadRequest)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
