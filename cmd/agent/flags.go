@@ -15,6 +15,7 @@ type Config struct {
 	flagReportInterval int
 	flagPollInterval   int
 	flagLogLevel       string
+	flagHashKey        string
 }
 
 var defConfig = Config{
@@ -22,6 +23,7 @@ var defConfig = Config{
 	flagPollInterval:   2,
 	flagReportInterval: 10,
 	flagLogLevel:       "info",
+	flagHashKey:        "",
 }
 
 // parseFlags обрабатывает аргументы командной строки
@@ -32,6 +34,7 @@ func parseFlags() Config {
 		flagPollInterval:   defConfig.flagPollInterval,
 		flagReportInterval: defConfig.flagReportInterval,
 		flagLogLevel:       defConfig.flagLogLevel,
+		flagHashKey:        defConfig.flagHashKey,
 	}
 
 	// регистрируем переменную flagRunAddr
@@ -40,11 +43,12 @@ func parseFlags() Config {
 	flag.StringVar(&config.flagLogLevel, "l", defConfig.flagLogLevel, "address and port to run server")
 	flag.IntVar(&config.flagPollInterval, "p", defConfig.flagPollInterval, "poll interval in seconds")
 	flag.IntVar(&config.flagReportInterval, "r", defConfig.flagReportInterval, "report interval in seconds")
+	flag.StringVar(&config.flagHashKey, "k", defConfig.flagHashKey, "hash key")
 	// парсим переданные серверу аргументы в зарегистрированные переменные
 	flag.Parse()
 
 	if err := readEnvs(&config); err != nil {
-	    logger.Log.Error("failed to read envs", zap.Error(err))
+		logger.Log.Error("failed to read envs", zap.Error(err))
 	}
 
 	return config
@@ -59,6 +63,9 @@ func readEnvs(c *Config) error {
 	}
 	if envLogLevel := os.Getenv("LOG_LEVEL"); envLogLevel != "" {
 		c.flagLogLevel = envLogLevel
+	}
+	if envHashKey := os.Getenv("KEY"); envHashKey != "" {
+		c.flagHashKey = envHashKey
 	}
 	if reportInterval := os.Getenv("REPORT_INTERVAL"); reportInterval != "" {
 		value, err := strconv.Atoi(reportInterval)

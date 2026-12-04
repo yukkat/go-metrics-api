@@ -22,6 +22,10 @@ func newServer() http.Handler {
 }
 
 func newServerWithStorage(storage repository.Storage, db *sql.DB) http.Handler {
+	return newServerWithKey(storage, db, "")
+}
+
+func newServerWithKey(storage repository.Storage, db *sql.DB, key string) http.Handler {
 	updateHandler := handler.NewUpdateHandler(storage)
 	updateHandlerJSON := handler.NewUpdateHandlerJSON(storage)
 	updateHandlerBatch := handler.NewUpdateHandlerBatch(storage)
@@ -34,6 +38,7 @@ func newServerWithStorage(storage repository.Storage, db *sql.DB) http.Handler {
 
 	r.Use(logger.Handle)
 	r.Use(middleware.GzipMiddleware)
+	r.Use(middleware.HashMiddleware(key))
 
 	r.Get("/", allMetricsHandler.ServeHTTP)
 	r.Get("/ping", pingHandler.ServeHTTP)
@@ -150,7 +155,7 @@ func main() {
 		defer db.Close()
 	}
 
-	server := newServerWithStorage(storage, db)
+	server := newServerWithKey(storage, db, flagHashKey)
 
 	if err := http.ListenAndServe(flagRunAddr, server); err != nil {
 		panic(err)

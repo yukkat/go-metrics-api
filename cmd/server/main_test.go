@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yukkat/go-metrics-api/internal/helpers"
 	"github.com/yukkat/go-metrics-api/internal/repository"
 	_ "modernc.org/sqlite"
 )
@@ -190,5 +191,26 @@ func TestServerPing(t *testing.T) {
 				t.Errorf("expected status %d, got %d", test.status, res.Code)
 			}
 		})
+	}
+}
+
+func TestServerSignsResponse(t *testing.T) {
+	key := "key"
+	server := newServerWithKey(repository.NewMemStorage(), nil, key)
+
+	body := `{"id":"temperature","type":"gauge","value":25.5}`
+	req := httptest.NewRequest(http.MethodPost, "/update", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+
+	server.ServeHTTP(res, req)
+
+	if res.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, res.Code)
+	}
+
+	want := helpers.HashSHA256(res.Body.Bytes(), key)
+	if got := res.Header().Get(helpers.HashSHA256Header); got != want {
+		t.Errorf("expected hash %q, got %q", want, got)
 	}
 }
