@@ -23,6 +23,15 @@ func SendMetricsJSON(
 	serverURL string,
 	storage *repository.MemStorage,
 ) error {
+	return SendMetricsJSONWithKey(client, serverURL, storage, "")
+}
+
+func SendMetricsJSONWithKey(
+	client *http.Client,
+	serverURL string,
+	storage *repository.MemStorage,
+	key string,
+) error {
 	gauges := storage.GetAllGauges()
 	counters := storage.GetAllCounters()
 	if len(gauges)+len(counters) == 0 {
@@ -67,7 +76,7 @@ func SendMetricsJSON(
 
 	url := fmt.Sprintf("%s/updates/", serverURL)
 	return sendWithRetry(func() error {
-		return helpers.SendJSONHelper(client, body, url)
+		return helpers.SendJSONHelperWithKey(client, body, url, key)
 	})
 }
 

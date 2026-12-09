@@ -43,7 +43,7 @@ func main() {
 			agent.CollectMetrics(storage)
 
 		case <-reportTicker.C:
-			if err := agent.SendMetricsJSON(client, host, storage); err != nil {
+			if err := agent.SendMetricsJSONWithKey(client, host, storage, config.flagHashKey); err != nil {
 				logger.Log.Error("failed to send metrics", zap.Error(err))
 			}
 		}
