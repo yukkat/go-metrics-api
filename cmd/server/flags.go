@@ -13,6 +13,7 @@ const (
 	defaultFileStoragePath = ""
 	defaultRestore         = false
 	defaultDatabaseDSN     = ""
+	defaultHashKey         = ""
 )
 
 // неэкспортированная переменная flagRunAddr содержит адрес и порт для запуска сервера
@@ -23,6 +24,7 @@ var (
 	flagFileStoragePath string
 	flagRestore         bool
 	flagDatabaseDSN     string
+	flagHashKey         string
 )
 
 // parseFlags обрабатывает аргументы командной строки
@@ -36,6 +38,7 @@ func parseFlags() {
 	flag.StringVar(&flagFileStoragePath, "f", defaultFileStoragePath, "path to file with saved metrics")
 	flag.BoolVar(&flagRestore, "r", defaultRestore, "load saved metrics from file on startup")
 	flag.StringVar(&flagDatabaseDSN, "d", defaultDatabaseDSN, "database connection string")
+	flag.StringVar(&flagHashKey, "k", defaultHashKey, "hash key")
 	// парсим переданные серверу аргументы в зарегистрированные переменные
 	flag.Parse()
 
@@ -65,5 +68,8 @@ func parseFlags() {
 	}
 	if envDatabaseDSN := os.Getenv("DATABASE_DSN"); envDatabaseDSN != "" {
 		flagDatabaseDSN = envDatabaseDSN
+	}
+	if envHashKey := os.Getenv("KEY"); envHashKey != "" {
+		flagHashKey = envHashKey
 	}
 }

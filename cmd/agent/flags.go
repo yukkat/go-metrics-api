@@ -15,6 +15,8 @@ type Config struct {
 	flagReportInterval int
 	flagPollInterval   int
 	flagLogLevel       string
+	flagHashKey        string
+	flagRateLimit      int
 }
 
 var defConfig = Config{
@@ -22,6 +24,8 @@ var defConfig = Config{
 	flagPollInterval:   2,
 	flagReportInterval: 10,
 	flagLogLevel:       "info",
+	flagHashKey:        "",
+	flagRateLimit:      1,
 }
 
 // parseFlags обрабатывает аргументы командной строки
@@ -32,19 +36,23 @@ func parseFlags() Config {
 		flagPollInterval:   defConfig.flagPollInterval,
 		flagReportInterval: defConfig.flagReportInterval,
 		flagLogLevel:       defConfig.flagLogLevel,
+		flagHashKey:        defConfig.flagHashKey,
+		flagRateLimit:      defConfig.flagRateLimit,
 	}
 
 	// регистрируем переменную flagRunAddr
 	// как аргумент -a со значением :8080 по умолчанию
 	flag.StringVar(&config.flagRunAddr, "a", defConfig.flagRunAddr, "address and port to run server")
-	flag.StringVar(&config.flagLogLevel, "l", defConfig.flagLogLevel, "address and port to run server")
+	flag.StringVar(&config.flagLogLevel, "log-level", defConfig.flagLogLevel, "log level")
 	flag.IntVar(&config.flagPollInterval, "p", defConfig.flagPollInterval, "poll interval in seconds")
 	flag.IntVar(&config.flagReportInterval, "r", defConfig.flagReportInterval, "report interval in seconds")
+	flag.StringVar(&config.flagHashKey, "k", defConfig.flagHashKey, "hash key")
+	flag.IntVar(&config.flagRateLimit, "l", defConfig.flagRateLimit, "max concurrent requests to server")
 	// парсим переданные серверу аргументы в зарегистрированные переменные
 	flag.Parse()
 
 	if err := readEnvs(&config); err != nil {
-	    logger.Log.Error("failed to read envs", zap.Error(err))
+		logger.Log.Error("failed to read envs", zap.Error(err))
 	}
 
 	return config
@@ -59,6 +67,9 @@ func readEnvs(c *Config) error {
 	}
 	if envLogLevel := os.Getenv("LOG_LEVEL"); envLogLevel != "" {
 		c.flagLogLevel = envLogLevel
+	}
+	if envHashKey := os.Getenv("KEY"); envHashKey != "" {
+		c.flagHashKey = envHashKey
 	}
 	if reportInterval := os.Getenv("REPORT_INTERVAL"); reportInterval != "" {
 		value, err := strconv.Atoi(reportInterval)
@@ -75,6 +86,17 @@ func readEnvs(c *Config) error {
 		}
 
 		c.flagPollInterval = value
+	}
+	if rateLimit := os.Getenv("RATE_LIMIT"); rateLimit != "" {
+		value, err := strconv.Atoi(rateLimit)
+		if err != nil {
+			return fmt.Errorf("invalid RATE_LIMIT %q: %w", rateLimit, err)
+		}
+		if value < 1 {
+			return fmt.Errorf("invalid RATE_LIMIT %q: must be greater than 0", rateLimit)
+		}
+
+		c.flagRateLimit = value
 	}
 	return nil
 }
