@@ -51,6 +51,16 @@ func main() {
 		}
 	}()
 
+	// Сбор системных метрик через gopsutil идёт в отдельной горутине.
+	go func() {
+		pollTicker := time.NewTicker(time.Duration(config.flagPollInterval * int(time.Second)))
+		defer pollTicker.Stop()
+
+		for range pollTicker.C {
+			agent.CollectSystemMetrics(storage)
+		}
+	}()
+
 	// Отправка метрик идёт в основной горутине через пул воркеров.
 	reportTicker := time.NewTicker(time.Duration(config.flagReportInterval * int(time.Second)))
 	defer reportTicker.Stop()
