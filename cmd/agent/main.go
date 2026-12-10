@@ -10,6 +10,7 @@ import (
 	"github.com/yukkat/go-metrics-api/internal/agent"
 	"github.com/yukkat/go-metrics-api/internal/logger"
 	"github.com/yukkat/go-metrics-api/internal/middleware"
+	"github.com/yukkat/go-metrics-api/internal/model"
 	"github.com/yukkat/go-metrics-api/internal/repository"
 )
 
@@ -31,21 +32,33 @@ func main() {
 
 	var storage = repository.NewMemStorage()
 
-	pollTicker := time.NewTicker(time.Duration(config.flagPollInterval * int(time.Second)))
-	reportTicker := time.NewTicker(time.Duration(config.flagReportInterval * int(time.Second)))
+	// Канал задач для пула воркеров: одна задача — одна часть метрик.
+	jobs := make(chan []model.Metrics, 100)
 
-	defer pollTicker.Stop()
+	// Запускаем пул воркеров. Их количество ограничивает число
+	// одновременно исходящих запросов на сервер сверху.
+	for i := 0; i < config.flagRateLimit; i++ {
+		go agent.RunWorker(client, host, config.flagHashKey, jobs)
+	}
+
+	// Сбор метрик (опрос runtime) идёт в отдельной горутине.
+	go func() {
+		pollTicker := time.NewTicker(time.Duration(config.flagPollInterval * int(time.Second)))
+		defer pollTicker.Stop()
+
+		for range pollTicker.C {
+			agent.CollectMetrics(storage)
+		}
+	}()
+
+	// Отправка метрик идёт в основной горутине через пул воркеров.
+	reportTicker := time.NewTicker(time.Duration(config.flagReportInterval * int(time.Second)))
 	defer reportTicker.Stop()
 
-	for {
-		select {
-		case <-pollTicker.C:
-			agent.CollectMetrics(storage)
-
-		case <-reportTicker.C:
-			if err := agent.SendMetricsJSONWithKey(client, host, storage, config.flagHashKey); err != nil {
-				logger.Log.Error("failed to send metrics", zap.Error(err))
-			}
+	for range reportTicker.C {
+		metrics := agent.BuildMetrics(storage)
+		for _, chunk := range agent.SplitMetrics(metrics, agent.MetricsChunkSize) {
+			jobs <- chunk
 		}
 	}
 }

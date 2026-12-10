@@ -32,18 +32,20 @@ func SendMetricsJSONWithKey(
 	storage *repository.MemStorage,
 	key string,
 ) error {
+	return SendMetricsBatch(client, serverURL, key, BuildMetrics(storage))
+}
+
+// BuildMetrics собирает текущий снимок метрик из хранилища в формате модели.
+func BuildMetrics(storage *repository.MemStorage) []model.Metrics {
 	gauges := storage.GetAllGauges()
 	counters := storage.GetAllCounters()
-	if len(gauges)+len(counters) == 0 {
-		return nil
-	}
 
 	metrics := make([]model.Metrics, 0, len(gauges)+len(counters))
 
 	for _, m := range gauges {
 		value, err := strconv.ParseFloat(m.Value, 64)
 		if err != nil {
-			return fmt.Errorf("parse gauge %s: %w", m.Name, err)
+			continue
 		}
 		metrics = append(metrics, model.Metrics{
 			ID:    m.Name,
@@ -55,13 +57,45 @@ func SendMetricsJSONWithKey(
 	for _, m := range counters {
 		delta, err := strconv.ParseInt(m.Value, 10, 64)
 		if err != nil {
-			return fmt.Errorf("parse counter %s: %w", m.Name, err)
+			continue
 		}
 		metrics = append(metrics, model.Metrics{
 			ID:    m.Name,
 			MType: model.Counter,
 			Delta: &delta,
 		})
+	}
+
+	return metrics
+}
+
+// SplitMetrics режет снимок метрик на части заданного размера.
+func SplitMetrics(metrics []model.Metrics, size int) [][]model.Metrics {
+	if size < 1 {
+		size = 1
+	}
+
+	chunks := make([][]model.Metrics, 0, (len(metrics)+size-1)/size)
+	for start := 0; start < len(metrics); start += size {
+		end := start + size
+		if end > len(metrics) {
+			end = len(metrics)
+		}
+		chunks = append(chunks, metrics[start:end])
+	}
+
+	return chunks
+}
+
+// SendMetricsBatch отправляет одну часть метрик на сервер.
+func SendMetricsBatch(
+	client *http.Client,
+	serverURL string,
+	key string,
+	metrics []model.Metrics,
+) error {
+	if len(metrics) == 0 {
+		return nil
 	}
 
 	batch := model.MetricsBatch{
