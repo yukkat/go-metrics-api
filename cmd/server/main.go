@@ -37,8 +37,8 @@ func newServerWithKey(storage repository.Storage, db *sql.DB, key string) http.H
 	r := chi.NewRouter()
 
 	r.Use(logger.Handle)
-	r.Use(middleware.GzipMiddleware)
 	r.Use(middleware.HashMiddleware(key))
+	r.Use(middleware.GzipMiddleware)
 
 	r.Get("/", allMetricsHandler.ServeHTTP)
 	r.Get("/ping", pingHandler.ServeHTTP)

@@ -42,34 +42,34 @@ func parseFlags() {
 	// парсим переданные серверу аргументы в зарегистрированные переменные
 	flag.Parse()
 
-	// для случаев, когда в переменной окружения RUN_ADDR присутствует непустое значение,
+	// для случаев, когда переменная окружения ADDRESS задана,
 	// переопределим адрес запуска сервера,
 	// даже если он был передан через аргумент командной строки
-	if envRunAddr := os.Getenv("ADDRESS"); envRunAddr != "" {
+	if envRunAddr, ok := os.LookupEnv("ADDRESS"); ok {
 		flagRunAddr = envRunAddr
 	}
-	if envLogLevel := os.Getenv("LOG_LEVEL"); envLogLevel != "" {
+	if envLogLevel, ok := os.LookupEnv("LOG_LEVEL"); ok {
 		flagLogLevel = envLogLevel
 	}
-	if envStoreInterval := os.Getenv("STORE_INTERVAL"); envStoreInterval != "" {
+	if envStoreInterval, ok := os.LookupEnv("STORE_INTERVAL"); ok {
 		value, err := strconv.Atoi(envStoreInterval)
 		if err == nil {
 			flagStoreInterval = value
 		}
 	}
-	if envFileStoragePath := os.Getenv("FILE_STORAGE_PATH"); envFileStoragePath != "" {
+	if envFileStoragePath, ok := os.LookupEnv("FILE_STORAGE_PATH"); ok {
 		flagFileStoragePath = envFileStoragePath
 	}
-	if envRestore := os.Getenv("RESTORE"); envRestore != "" {
+	if envRestore, ok := os.LookupEnv("RESTORE"); ok {
 		value, err := strconv.ParseBool(envRestore)
 		if err == nil {
 			flagRestore = value
 		}
 	}
-	if envDatabaseDSN := os.Getenv("DATABASE_DSN"); envDatabaseDSN != "" {
+	if envDatabaseDSN, ok := os.LookupEnv("DATABASE_DSN"); ok {
 		flagDatabaseDSN = envDatabaseDSN
 	}
-	if envHashKey := os.Getenv("KEY"); envHashKey != "" {
+	if envHashKey, ok := os.LookupEnv("KEY"); ok {
 		flagHashKey = envHashKey
 	}
 }

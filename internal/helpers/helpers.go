@@ -2,7 +2,6 @@ package helpers
 
 import (
 	"bytes"
-	"crypto/rand"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,9 +32,6 @@ func SendJSONHelperWithKey(client *http.Client, body []byte, url string, key str
 	}
 
 	httpReq.Header.Set("Content-Type", "application/json")
-	if key != "" {
-		httpReq.Header.Set(HashSHA256Header, HashSHA256(body, key))
-	}
 
 	// Отправляем запрос
 	resp, err := client.Do(httpReq)
@@ -54,15 +50,4 @@ func SendJSONHelperWithKey(client *http.Client, body []byte, url string, key str
 	}
 
 	return nil
-}
-
-// генерируем случайную последовательность байт
-func GenerateRandom(size int) ([]byte, error) {
-	b := make([]byte, size)
-	_, err := rand.Read(b)
-	if err != nil {
-		return nil, err
-	}
-
-	return b, nil
 }

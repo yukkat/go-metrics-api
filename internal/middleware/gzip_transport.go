@@ -5,11 +5,14 @@ import (
 	"compress/gzip"
 	"io"
 	"net/http"
+
+	"github.com/yukkat/go-metrics-api/internal/helpers"
 )
 
 // GzipTransport сжимает тело запроса перед отправкой на сервер.
 type GzipTransport struct {
 	Transport http.RoundTripper
+	Key       string
 }
 
 func (t *GzipTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -45,6 +48,9 @@ func (t *GzipTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	newReq.Body = io.NopCloser(bytes.NewReader(compressed.Bytes()))
 	newReq.ContentLength = int64(compressed.Len())
 	newReq.Header.Set("Content-Encoding", "gzip")
+	if t.Key != "" {
+		newReq.Header.Set(helpers.HashSHA256Header, helpers.HashSHA256(compressed.Bytes(), t.Key))
+	}
 
 	return transport.RoundTrip(newReq)
 }

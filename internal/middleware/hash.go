@@ -73,8 +73,8 @@ func HashMiddleware(key string) func(http.Handler) http.Handler {
 			}
 
 			rw := &hashResponseWriter{ResponseWriter: w}
+			defer rw.finish(key)
 			next.ServeHTTP(rw, r)
-			rw.finish(key)
 		})
 	}
 }

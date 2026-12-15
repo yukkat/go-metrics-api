@@ -52,26 +52,42 @@ func parseFlags() Config {
 	flag.Parse()
 
 	if err := readEnvs(&config); err != nil {
-		logger.Log.Error("failed to read envs", zap.Error(err))
+		logger.Log.Fatal("failed to read envs", zap.Error(err))
+	}
+	if err := validateConfig(&config); err != nil {
+		logger.Log.Error("invalid config", zap.Error(err))
 	}
 
 	return config
 }
 
+// validateConfig проверяет значения из флагов и переменных окружения
+// одинаково, независимо от источника.
+func validateConfig(c *Config) error {
+	if c.flagRateLimit < 1 {
+		invalid := c.flagRateLimit
+		c.flagRateLimit = defConfig.flagRateLimit
+
+		return fmt.Errorf("invalid rate limit %d: must be greater than 0", invalid)
+	}
+
+	return nil
+}
+
 func readEnvs(c *Config) error {
-	// для случаев, когда в переменной окружения ADDRESS присутствует непустое значение,
+	// для случаев, когда переменная окружения ADDRESS задана,
 	// переопределим адрес запуска сервера,
 	// даже если он был передан через аргумент командной строки
-	if envRunAddr := os.Getenv("ADDRESS"); envRunAddr != "" {
+	if envRunAddr, ok := os.LookupEnv("ADDRESS"); ok {
 		c.flagRunAddr = envRunAddr
 	}
-	if envLogLevel := os.Getenv("LOG_LEVEL"); envLogLevel != "" {
+	if envLogLevel, ok := os.LookupEnv("LOG_LEVEL"); ok {
 		c.flagLogLevel = envLogLevel
 	}
-	if envHashKey := os.Getenv("KEY"); envHashKey != "" {
+	if envHashKey, ok := os.LookupEnv("KEY"); ok {
 		c.flagHashKey = envHashKey
 	}
-	if reportInterval := os.Getenv("REPORT_INTERVAL"); reportInterval != "" {
+	if reportInterval, ok := os.LookupEnv("REPORT_INTERVAL"); ok {
 		value, err := strconv.Atoi(reportInterval)
 		if err != nil {
 			return fmt.Errorf("invalid REPORT_INTERVAL %q: %w", reportInterval, err)
@@ -79,7 +95,7 @@ func readEnvs(c *Config) error {
 
 		c.flagReportInterval = value
 	}
-	if pollInterval := os.Getenv("POLL_INTERVAL"); pollInterval != "" {
+	if pollInterval, ok := os.LookupEnv("POLL_INTERVAL"); ok {
 		value, err := strconv.Atoi(pollInterval)
 		if err != nil {
 			return fmt.Errorf("invalid POLL_INTERVAL %q: %w", pollInterval, err)
@@ -87,13 +103,10 @@ func readEnvs(c *Config) error {
 
 		c.flagPollInterval = value
 	}
-	if rateLimit := os.Getenv("RATE_LIMIT"); rateLimit != "" {
+	if rateLimit, ok := os.LookupEnv("RATE_LIMIT"); ok {
 		value, err := strconv.Atoi(rateLimit)
 		if err != nil {
 			return fmt.Errorf("invalid RATE_LIMIT %q: %w", rateLimit, err)
-		}
-		if value < 1 {
-			return fmt.Errorf("invalid RATE_LIMIT %q: must be greater than 0", rateLimit)
 		}
 
 		c.flagRateLimit = value

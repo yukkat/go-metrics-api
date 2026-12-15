@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/yukkat/go-metrics-api/internal/helpers"
+	"github.com/yukkat/go-metrics-api/internal/logger"
 	"github.com/yukkat/go-metrics-api/internal/model"
 	"github.com/yukkat/go-metrics-api/internal/repository"
+	"go.uber.org/zap"
 )
 
 var retryDelays = []time.Duration{time.Second, 3 * time.Second, 5 * time.Second}
@@ -45,6 +47,7 @@ func BuildMetrics(storage *repository.MemStorage) []model.Metrics {
 	for _, m := range gauges {
 		value, err := strconv.ParseFloat(m.Value, 64)
 		if err != nil {
+		logger.Log.Warn("failed to collect memory metrics", zap.Error(err))
 			continue
 		}
 		metrics = append(metrics, model.Metrics{

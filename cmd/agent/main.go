@@ -20,8 +20,11 @@ func main() {
 	host := fmt.Sprintf("http://%s", config.flagRunAddr)
 
 	client := &http.Client{
-		Timeout:   10 * time.Second,
-		Transport: &middleware.GzipTransport{Transport: http.DefaultTransport},
+		Timeout: 10 * time.Second,
+		Transport: &middleware.GzipTransport{
+			Transport: http.DefaultTransport,
+			Key:       config.flagHashKey,
+		},
 	}
 
 	if err := logger.Initialize(config.flagLogLevel); err != nil {
@@ -33,7 +36,7 @@ func main() {
 	var storage = repository.NewMemStorage()
 
 	// Канал задач для пула воркеров: одна задача — одна часть метрик.
-	jobs := make(chan []model.Metrics, 100)
+	jobs := make(chan []model.Metrics, config.flagRateLimit)
 
 	// Запускаем пул воркеров. Их количество ограничивает число
 	// одновременно исходящих запросов на сервер сверху.
