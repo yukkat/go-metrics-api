@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-
-	"github.com/yukkat/go-metrics-api/internal/logger"
-	"go.uber.org/zap"
 )
 
 type Config struct {
@@ -29,8 +26,10 @@ var defConfig = Config{
 }
 
 // parseFlags обрабатывает аргументы командной строки
-// и сохраняет их значения в соответствующих переменных
-func parseFlags() Config {
+// и сохраняет их значения в соответствующих переменных.
+// Ошибку возвращает наверх: логгер к этому моменту ещё не
+// инициализирован, поэтому залогировать её здесь нельзя.
+func parseFlags() (Config, error) {
 	var config = Config{
 		flagRunAddr:        defConfig.flagRunAddr,
 		flagPollInterval:   defConfig.flagPollInterval,
@@ -52,23 +51,20 @@ func parseFlags() Config {
 	flag.Parse()
 
 	if err := readEnvs(&config); err != nil {
-		logger.Log.Fatal("failed to read envs", zap.Error(err))
+		return config, fmt.Errorf("failed to read envs: %w", err)
 	}
 	if err := validateConfig(&config); err != nil {
-		logger.Log.Error("invalid config", zap.Error(err))
+		return config, fmt.Errorf("invalid config: %w", err)
 	}
 
-	return config
+	return config, nil
 }
 
 // validateConfig проверяет значения из флагов и переменных окружения
 // одинаково, независимо от источника.
 func validateConfig(c *Config) error {
 	if c.flagRateLimit < 1 {
-		invalid := c.flagRateLimit
-		c.flagRateLimit = defConfig.flagRateLimit
-
-		return fmt.Errorf("invalid rate limit %d: must be greater than 0", invalid)
+		return fmt.Errorf("invalid rate limit %d: must be greater than 0", c.flagRateLimit)
 	}
 
 	return nil

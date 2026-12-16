@@ -15,7 +15,7 @@ import (
 )
 
 func main() {
-	config := parseFlags()
+	config, configErr := parseFlags()
 
 	host := fmt.Sprintf("http://%s", config.flagRunAddr)
 
@@ -29,6 +29,12 @@ func main() {
 
 	if err := logger.Initialize(config.flagLogLevel); err != nil {
 		panic(err)
+	}
+
+	// Некорректная конфигурация — сразу завершаем процесс с ненулевым
+	// кодом, а не стартуем молча с неожиданными параметрами.
+	if configErr != nil {
+		logger.Log.Fatal("invalid agent config", zap.Error(configErr))
 	}
 
 	logger.Log.Info("Running agent", zap.String("address", config.flagRunAddr))

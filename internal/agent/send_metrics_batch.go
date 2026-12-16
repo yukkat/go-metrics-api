@@ -47,7 +47,7 @@ func BuildMetrics(storage *repository.MemStorage) []model.Metrics {
 	for _, m := range gauges {
 		value, err := strconv.ParseFloat(m.Value, 64)
 		if err != nil {
-		logger.Log.Warn("failed to collect memory metrics", zap.Error(err))
+			logger.Log.Warn("failed to parse gauge value", zap.String("name", m.Name), zap.String("value", m.Value), zap.Error(err))
 			continue
 		}
 		metrics = append(metrics, model.Metrics{
@@ -113,7 +113,7 @@ func SendMetricsBatch(
 
 	url := fmt.Sprintf("%s/updates/", serverURL)
 	return sendWithRetry(func() error {
-		return helpers.SendJSONHelperWithKey(client, body, url, key)
+		return helpers.SendJSONHelper(client, body, url)
 	})
 }
 

@@ -51,9 +51,6 @@ func writeBadRequest(w http.ResponseWriter, key string) {
 
 func HashMiddleware(key string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		if key == "" {
-			return next
-		}
 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			hash := r.Header.Get(helpers.HashSHA256Header)

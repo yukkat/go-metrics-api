@@ -17,10 +17,6 @@ func (e *StatusError) Error() string {
 }
 
 func SendJSONHelper(client *http.Client, body []byte, url string) error {
-	return SendJSONHelperWithKey(client, body, url, "")
-}
-
-func SendJSONHelperWithKey(client *http.Client, body []byte, url string, key string) error {
 	// Создаём HTTP-запрос
 	httpReq, err := http.NewRequest(
 		http.MethodPost,
