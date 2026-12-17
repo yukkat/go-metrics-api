@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-
-	"github.com/yukkat/go-metrics-api/internal/logger"
-	"go.uber.org/zap"
 )
 
 type Config struct {
@@ -15,6 +12,8 @@ type Config struct {
 	flagReportInterval int
 	flagPollInterval   int
 	flagLogLevel       string
+	flagHashKey        string
+	flagRateLimit      int
 }
 
 var defConfig = Config{
@@ -22,45 +21,69 @@ var defConfig = Config{
 	flagPollInterval:   2,
 	flagReportInterval: 10,
 	flagLogLevel:       "info",
+	flagHashKey:        "",
+	flagRateLimit:      1,
 }
 
 // parseFlags обрабатывает аргументы командной строки
-// и сохраняет их значения в соответствующих переменных
-func parseFlags() Config {
+// и сохраняет их значения в соответствующих переменных.
+// Ошибку возвращает наверх: логгер к этому моменту ещё не
+// инициализирован, поэтому залогировать её здесь нельзя.
+func parseFlags() (Config, error) {
 	var config = Config{
 		flagRunAddr:        defConfig.flagRunAddr,
 		flagPollInterval:   defConfig.flagPollInterval,
 		flagReportInterval: defConfig.flagReportInterval,
 		flagLogLevel:       defConfig.flagLogLevel,
+		flagHashKey:        defConfig.flagHashKey,
+		flagRateLimit:      defConfig.flagRateLimit,
 	}
 
 	// регистрируем переменную flagRunAddr
 	// как аргумент -a со значением :8080 по умолчанию
 	flag.StringVar(&config.flagRunAddr, "a", defConfig.flagRunAddr, "address and port to run server")
-	flag.StringVar(&config.flagLogLevel, "l", defConfig.flagLogLevel, "address and port to run server")
+	flag.StringVar(&config.flagLogLevel, "log-level", defConfig.flagLogLevel, "log level")
 	flag.IntVar(&config.flagPollInterval, "p", defConfig.flagPollInterval, "poll interval in seconds")
 	flag.IntVar(&config.flagReportInterval, "r", defConfig.flagReportInterval, "report interval in seconds")
+	flag.StringVar(&config.flagHashKey, "k", defConfig.flagHashKey, "hash key")
+	flag.IntVar(&config.flagRateLimit, "l", defConfig.flagRateLimit, "max concurrent requests to server")
 	// парсим переданные серверу аргументы в зарегистрированные переменные
 	flag.Parse()
 
 	if err := readEnvs(&config); err != nil {
-	    logger.Log.Error("failed to read envs", zap.Error(err))
+		return config, fmt.Errorf("failed to read envs: %w", err)
+	}
+	if err := validateConfig(&config); err != nil {
+		return config, fmt.Errorf("invalid config: %w", err)
 	}
 
-	return config
+	return config, nil
+}
+
+// validateConfig проверяет значения из флагов и переменных окружения
+// одинаково, независимо от источника.
+func validateConfig(c *Config) error {
+	if c.flagRateLimit < 1 {
+		return fmt.Errorf("invalid rate limit %d: must be greater than 0", c.flagRateLimit)
+	}
+
+	return nil
 }
 
 func readEnvs(c *Config) error {
-	// для случаев, когда в переменной окружения ADDRESS присутствует непустое значение,
+	// для случаев, когда переменная окружения ADDRESS задана,
 	// переопределим адрес запуска сервера,
 	// даже если он был передан через аргумент командной строки
-	if envRunAddr := os.Getenv("ADDRESS"); envRunAddr != "" {
+	if envRunAddr, ok := os.LookupEnv("ADDRESS"); ok {
 		c.flagRunAddr = envRunAddr
 	}
-	if envLogLevel := os.Getenv("LOG_LEVEL"); envLogLevel != "" {
+	if envLogLevel, ok := os.LookupEnv("LOG_LEVEL"); ok {
 		c.flagLogLevel = envLogLevel
 	}
-	if reportInterval := os.Getenv("REPORT_INTERVAL"); reportInterval != "" {
+	if envHashKey, ok := os.LookupEnv("KEY"); ok {
+		c.flagHashKey = envHashKey
+	}
+	if reportInterval, ok := os.LookupEnv("REPORT_INTERVAL"); ok {
 		value, err := strconv.Atoi(reportInterval)
 		if err != nil {
 			return fmt.Errorf("invalid REPORT_INTERVAL %q: %w", reportInterval, err)
@@ -68,13 +91,21 @@ func readEnvs(c *Config) error {
 
 		c.flagReportInterval = value
 	}
-	if pollInterval := os.Getenv("POLL_INTERVAL"); pollInterval != "" {
+	if pollInterval, ok := os.LookupEnv("POLL_INTERVAL"); ok {
 		value, err := strconv.Atoi(pollInterval)
 		if err != nil {
 			return fmt.Errorf("invalid POLL_INTERVAL %q: %w", pollInterval, err)
 		}
 
 		c.flagPollInterval = value
+	}
+	if rateLimit, ok := os.LookupEnv("RATE_LIMIT"); ok {
+		value, err := strconv.Atoi(rateLimit)
+		if err != nil {
+			return fmt.Errorf("invalid RATE_LIMIT %q: %w", rateLimit, err)
+		}
+
+		c.flagRateLimit = value
 	}
 	return nil
 }

@@ -22,6 +22,10 @@ func newServer() http.Handler {
 }
 
 func newServerWithStorage(storage repository.Storage, db *sql.DB) http.Handler {
+	return newServerWithKey(storage, db, "")
+}
+
+func newServerWithKey(storage repository.Storage, db *sql.DB, key string) http.Handler {
 	updateHandler := handler.NewUpdateHandler(storage)
 	updateHandlerJSON := handler.NewUpdateHandlerJSON(storage)
 	updateHandlerBatch := handler.NewUpdateHandlerBatch(storage)
@@ -33,6 +37,9 @@ func newServerWithStorage(storage repository.Storage, db *sql.DB) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(logger.Handle)
+	if (key != "") {
+	    r.Use(middleware.HashMiddleware(key))
+	}
 	r.Use(middleware.GzipMiddleware)
 
 	r.Get("/", allMetricsHandler.ServeHTTP)
@@ -150,7 +157,7 @@ func main() {
 		defer db.Close()
 	}
 
-	server := newServerWithStorage(storage, db)
+	server := newServerWithKey(storage, db, flagHashKey)
 
 	if err := http.ListenAndServe(flagRunAddr, server); err != nil {
 		panic(err)
